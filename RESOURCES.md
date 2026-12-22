@@ -1,98 +1,155 @@
-# Local Dictation — Learning Resources
+# Local Dictation — Articles, Technical Blogs & Architecture Write-ups
 
-Resources for building a robust local dictation pipeline, grouped by layer.
+A reading list focused on **articles, papers, engineering blogs, and architecture write-ups** for building a robust local dictation system. GitHub repos are kept in a separate section at the end as implementation references.
 
-## 1. Speech recognition engines / models
+---
 
-- **whisper.cpp** — https://github.com/ggml-org/whisper.cpp
-  - The engine this repo uses. Start with `whisper-cli`, then read the `examples/stream` and `examples/server` examples.
-  - Docs in-repo cover Core ML, OpenVINO, CUDA, Vulkan, OpenBLAS, VAD, quantization, and benchmarks.
-  - Important flags: `-t` threads, `-nt` no timestamps, `-otxt`, `--vad`, `-ml` max segment length, `--prompt`.
-- **OpenAI Whisper** (original model + paper) — https://github.com/openai/whisper
-  - Paper: *Robust Speech Recognition via Large-Scale Weak Supervision* — https://arxiv.org/abs/2212.04356
-- **faster-whisper** (CTranslate2) — https://github.com/SYSTRAN/faster-whisper
-  - Faster CPU/GPU inference, built-in VAD, good reference for chunking and batching.
-- **WhisperX** — https://github.com/m-bain/whisperX
-  - Word-level timestamps, diarization, batched inference; useful for latency/alignment ideas.
-- **distil-whisper** — https://github.com/huggingface/distil-whisper
-  - Smaller/faster distilled Whisper variants.
-- **Moonshine** — https://github.com/moonshine-ai/moonshine
-  - Models designed for short, on-device voice commands/dictation with lower latency than Whisper.
-- **NVIDIA Parakeet / NeMo** — https://github.com/NVIDIA/NeMo
-  - Strong English ASR baseline; check `parakeet-*` models.
-- **whisper.rn** / **whisper.cpp bindings** — https://github.com/ggml-org/whisper.cpp/discussions/categories/bindings
-  - If you want in-process inference instead of spawning a CLI, look at Node/N-API bindings (`smart-whisper`, `whisper-node`, `nodejs-whisper`).
+## 1. Architecture & mental models
 
-## 2. Audio capture & prep
+- **OpenAI — Introducing Whisper** — https://openai.com/index/whisper/
+  - The original model overview: what Whisper is, multilingual/multitask framing, and where it fails.
+- **Robust Speech Recognition via Large-Scale Weak Supervision (Whisper paper)** — https://arxiv.org/abs/2212.04356
+  - The actual architecture: encoder/decoder transformer, 30-second windows, multitask tokens, data scale, and evaluation.
+- **Hugging Face Audio Course — Speech Recognition** — https://huggingface.co/learn/audio-course/en/chapter3/introduction
+  - Free course-style walkthrough of ASR pipelines, tokenizers, metrics, and fine-tuning. Start at https://huggingface.co/learn/audio-course/en/chapter0/introduction
+- **Speech Processing for Machine Learning (Haytham Fayek)** — https://haythamfayek.com/2016/04/21/speech-processing-for-machine-learning.html
+  - Classic blog deep dive into framing, windowing, STFT, Mel filterbanks, and MFCCs — the preprocessing Whisper’s log-Mel frontend builds on.
+- **It’s Time for Local Speech Recognition (Picovoice)** — https://medium.com/picovoice/its-time-for-local-speech-recognition-df7c911fe944
+  - Why on-device ASR matters, latency/privacy tradeoffs, and the architecture of always-available local speech interfaces.
+- **Local-first software (Ink & Switch)** — https://www.inkandswitch.com/local-first/
+  - Broad but important architecture essay for offline-first desktop apps: local state, sync boundaries, ownership, and failure modes.
 
-- **Web Audio API / MediaRecorder** — https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API
-  - Current implementation records Opus/WebM then decodes and resamples to 16 kHz mono PCM16 WAV.
-- **AudioWorklet** — https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet
-  - Better path for low-latency capture directly as PCM; avoids decode + resample pass.
-- **SoX / ffmpeg** — for inspecting audio formats, resampling, trimming silence:
-  - https://ffmpeg.org/ffmpeg-filters.html#silenceremove
-- **PCM / WAV format** — https://wavefilegem.com/ or https://www-mmsp.ece.mcgill.ca/Documents/AudioFormats/WAVE/WAVE.html
-  - Whisper expects 16 kHz mono 16-bit PCM. Everything else is conversion.
+## 2. Whisper internals, accuracy & hallucination
 
-## 3. VAD, endpointing, streaming
+- **Whisper-Streaming: Turning Whisper into Real-Time Transcription System** — https://arxiv.org/abs/2307.14743
+  - LocalAgreement policy for committing partial hypotheses without flicker. Essential reading for streaming dictation.
+- **WhisperX: Time-Accurate Speech Transcription of Long-Form Audio** — https://arxiv.org/abs/2303.00747
+  - Batched inference, VAD-based chunking, forced alignment, word timestamps — useful for longer utterances and latency analysis.
+- **Distil-Whisper: Robust Knowledge Distillation via Large-Scale Pseudo Labelling** — https://arxiv.org/abs/2311.00430
+  - How smaller, faster Whisper variants are built and what quality/speed tradeoffs to expect.
+- **Careless Whisper: Speech-to-Text Hallucination Harms** — https://arxiv.org/abs/2402.08021
+  - Failure analysis of Whisper hallucinations and their real-world consequences.
+- **Why Whisper Hallucinates Loops on Silence (And 3 Guardrails That Stopped It)** — https://dev.to/pfwudev/why-whisper-hallucinates-loops-on-silence-and-3-guardrails-that-stopped-it-o55
+  - Practical engineering write-up on silence handling, repetition loops, VAD, and fallback guards.
+- **Whisper’s initial_prompt fixed none of 27 names… hotwords fixed 26** — https://dev.to/fetchloom/whispers-initialprompt-fixed-none-of-27-names-in-a-37-minute-recording-hotwords-fixed-26-1hhi
+  - Practical comparison of prompt-based vs hotword-based vocabulary biasing for custom names/technical terms.
+- **Hugging Face Blog — Fine-Tune Whisper for Multilingual ASR** — https://huggingface.co/blog/fine-tune-whisper
+  - End-to-end training/evaluation walkthrough; useful if you outgrow off-the-shelf `base.en`.
+
+## 3. Streaming, VAD, endpointing & latency
 
 - **Silero VAD** — https://github.com/snakers4/silero-vad
-  - Lightweight VAD; whisper.cpp ships `--vad` support with a converted Silero model.
-- **whisper.cpp VAD flags** — see the VAD section in whisper.cpp's README (`--vad-threshold`, `--vad-min-silence-duration-ms`, etc.).
-- **WebRTC VAD** — https://github.com/wiseman/py-webrtcvad
-- **whisper-stream** — `whisper.cpp/examples/stream`
-  - Rolling-window streaming transcription; good naive baseline.
-- **whisper-streaming / LocalAgreement** — https://github.com/ufal/whisper_streaming
-  - Policy for committing partial hypotheses without flicker.
+  - Lightweight VAD widely used in local ASR stacks; also integrated into whisper.cpp via `--vad`.
+- **Voice Activity Detection in Elixir with Membran** — https://underjord.io/voice-activity-detection-elixir-membrane.html
+  - Engineering walkthrough of VAD as a pipeline stage (buffering, thresholds, segment boundaries) — transferable to any language.
+- **Voice Activity Detection: Yet Another Engine (Picovoice)** — https://medium.com/picovoice/yet-another-voice-activity-detection-engine-7a2e5dfb3825
+  - VAD design tradeoffs and how VAD engines differ from simple energy thresholds.
+- **AudioWorklet latency: Firefox vs Chrome (Jeff Kaufman)** — https://www.jefftk.com/p/audioworklet-latency-firefox-vs-chrome
+  - Measured latency differences in browser audio capture — useful when deciding between MediaRecorder and direct PCM capture.
 - **SimulStreaming** — https://github.com/ufal/SimulStreaming
-  - AlignAtt-based low-latency streaming with Whisper.
-- Terms to read up on: *endpointing*, *partial hypotheses*, *LocalAgreement*, *hallucination on silence*.
+  - Low-latency streaming ASR architecture; read alongside the Whisper-Streaming paper.
 
-## 4. Hardware acceleration
+## 4. Audio capture in the browser / Electron renderer
 
-- **whisper.cpp backends**: Core ML (Apple Neural Engine), Metal, CUDA, Vulkan, OpenBLAS, OpenVINO, ROCm/HIP.
-- **Core ML model generation** — `whisper.cpp/models/generate-coreml-model.sh`
-- **ANEForge** — https://github.com/sbryngelson/ANEForge
-- **ONNX Runtime** — https://onnxruntime.ai/
-- **MLX (Apple Silicon)** — https://github.com/ml-explore/mlx
-  - `mlx-whisper` / `mlx-audio` for Apple-silicon-native Whisper inference.
+- **Chrome for Developers — Audio Worklet Design Pattern** — https://developer.chrome.com/blog/audio-worklet-design-pattern
+  - Recommended architecture for low-latency audio processing on the web: worklet thread, message passing, ring buffers.
+- **Chrome for Developers — Audio Worklet** — https://developer.chrome.com/blog/audio-worklet
+  - Why AudioWorklet replaced ScriptProcessorNode and how it fits the audio graph.
+- **MDN — Using the MediaStream Recording API** — https://developer.mozilla.org/en-US/docs/Web/API/MediaStream_Recording_API/Using_the_MediaStream_Recording_API
+  - MediaRecorder lifecycle, chunks, MIME types, and stop/finalize behavior.
+- **MDN — Web Audio API** — https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API
+- **MDN — AudioWorklet** — https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet
+- **Mozilla Hacks — High Performance Web Audio with AudioWorklet** — https://hacks.mozilla.org/2020/05/high-performance-web-audio-with-audioworklet-in-firefox/
+  - Worklet thread model, performance characteristics, and real-world audio processing constraints.
+- **Mozilla Hacks — Firefox 76: Audio Worklets and other tricks** — https://hacks.mozilla.org/2020/05/firefox-76-audio-worklets-and-other-tricks/
+- **Whisper audio format note (16-bit WAV)** — https://github.com/ggml-org/whisper.cpp/blob/master/models/README.md
+  - Practical reference for model formats and audio expectations.
 
-## 5. LLM post-processing / cleanup
+## 5. Local LLM post-processing
 
-- **Vercel AI SDK** — https://sdk.vercel.ai/docs
-  - Used here for provider-agnostic `generateText`.
-- **Ollama** — https://github.com/ollama/ollama
-  - Fully local LLM cleanup (e.g. `llama3.2:3b`, `qwen2.5:3b`).
-- **llama.cpp** — https://github.com/ggml-org/llama.cpp
-  - Run GGUF models directly; same ggml family as whisper.cpp.
-- **Prompting ideas**: constrained edit prompt (only fix spelling/technical terms), diff-based correction, context injection (project glossary, recent clipboard), and strict timeouts with raw-transcript fallback.
-- **Evaluation**: build a small set of your own recordings + expected transcripts; measure WER and post-processing edit accuracy before/after changes.
+- **Ollama Blog** — https://ollama.com/blog
+  - Local model serving patterns; browse posts on structured outputs, tool calling, and model capabilities.
+- **Ollama — Structured Outputs** — https://ollama.com/blog/structured-outputs
+  - Schema-constrained generation. Useful if you want the cleanup pass to return a stable correction/diff object instead of free text.
+- **Vercel AI SDK — Generating Text** — https://ai-sdk.dev/docs/ai-sdk-core/generating-text
+  - Reference for the current provider-agnostic `generateText` post-processing pass.
+- **Model 4: Our best model yet for local dictation and cleanup on Mac (Epilude)** — https://www.epilude.com/news/introducing-model-4
+  - Commercial engineering write-up on local dictation + cleanup model design and tradeoffs.
 
-## 6. Existing local dictation apps to study
+## 6. Performance, hardware & on-device inference
 
+- **Apple Machine Learning Research — Deploying Transformers on the Apple Neural Engine** — https://machinelearning.apple.com/research/neural-engine-transformers
+  - How transformer encoders are mapped to ANE constraints; explains why Core ML Whisper can be much faster on Apple Silicon.
+- **Hello Transcribe 5 (Ben Nortier)** — https://www.bjnortier.com/articles/hello-transcribe-5-launch/
+  - Architecture/performance notes from an on-device macOS transcription app built around Core ML/Core AI.
+- **Hello Transcribe 4** — https://www.bjnortier.com/articles/hello-transcribe-40/
+- **Core AI tag / index** — https://www.bjnortier.com/articles/tag/core-ai/
+- **Apple Core ML documentation** — https://developer.apple.com/documentation/coreml
+- **Apple Accelerate documentation** — https://developer.apple.com/documentation/accelerate
+  - vDSP/BNNS primitives for audio preprocessing and on-device numerics.
+- **Parakeet TDT v3 vs Whisper large-v3-turbo vs Apple Speech: 25-language on-device benchmark on Apple Silicon** — https://dev.to/yapapp/parakeet-tdt-v3-vs-whisper-large-v3-turbo-vs-apple-speech-25-language-on-device-benchmark-on-apple-3d5n
+  - Practical on-device model comparison, including speed and multilingual accuracy tradeoffs.
+- **Qwen3-ASR vs faster-whisper in real time (the WER is not enough)** — https://nanosamur.ai/blog/posts/qwen-vs-whisper/
+  - Real-time benchmark write-up arguing latency/UX metrics matter beyond WER.
+- **Local Voice Dictation for an AI Coding App: Why the Answer Depends on Your Hardware** — https://dev.to/vitalyrudenya/local-voice-dictation-for-an-ai-coding-app-why-the-answer-depends-on-your-hardware-3d4b
+  - Hardware-driven architecture choices for local dictation in a developer tool.
+
+## 7. Electron & OS integration for push-to-talk
+
+- **Electron — Process Model** — https://www.electronjs.org/docs/latest/tutorial/process-model
+  - Main vs renderer vs utility processes; where audio, transcription, and UI should live.
+- **Electron — Inter-Process Communication** — https://www.electronjs.org/docs/latest/tutorial/ipc
+  - `invoke/handle` vs `send/on`, contextBridge patterns, and payload boundaries.
+- **Electron — Security** — https://www.electronjs.org/docs/latest/tutorial/security
+  - Context isolation, sandboxing, permission handling, and IPC validation checklist.
+- **Electron — Performance** — https://www.electronjs.org/docs/latest/tutorial/performance
+- **Electron — globalShortcut API** — https://www.electronjs.org/docs/latest/api/global-shortcut
+  - Note the limitation: global shortcuts have no key-up event. This repo works around it by focusing the island and reading `before-input-event`.
+- **Electron — safeStorage API** — https://www.electronjs.org/docs/latest/api/safe-storage
+  - OS keychain-backed encryption for API keys.
+- **Apple — Quartz Event Services (event taps)** — https://developer.apple.com/documentation/coregraphics/quartz-event-services
+  - Native macOS path for reliable global key-down/key-up and synthetic input.
+- **Apple — AXUIElement / Accessibility** — https://developer.apple.com/documentation/applicationservices/axuielement
+  - Reading focused UI elements and inserting text at the cursor instead of relying on clipboard paste.
+- **Windows — SendInput** — https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput
+  - Synthetic keyboard input for paste/type-at-cursor on Windows.
+
+## 8. Evaluation & metrics
+
+- **Word Error Rate (Wikipedia)** — https://en.wikipedia.org/wiki/Word_error_rate
+  - Definition, edit-distance computation, and normalization caveats.
+- **jiwer** — https://github.com/jitsi/jiwer
+  - Python WER/CER/MER toolkit; useful for building a repeatable eval harness on your own recordings.
+- **Hugging Face Audio Course — Evaluation metrics** — https://huggingface.co/learn/audio-course/en/chapter5/evaluation
+  - Metric walkthroughs for speech tasks.
+
+## 9. Engineering write-ups from dictation apps
+
+- **Show HN: Whispering — Open-source, local-first dictation** — https://github.com/epicenter-so/epicenter/tree/main/apps/whispering
+  - Real local-first dictation app architecture to read alongside the HN discussion.
+- **Dictata — Local Whisper dictation with LLM cleanup** — https://github.com/AntoineChatry/Dictata
+- **Very Fast Dictation** — https://github.com/aviaryan/Very-Fast-Dictation
+- **Lightning-SimulWhisper — Real-time ASR for Apple Silicon** — https://github.com/altalt-org/Lightning-SimulWhisper
 - **Handy** — https://github.com/cjpais/Handy
-  - Cross-platform local push-to-talk with whisper/parakeet backends.
 - **VoiceInk** — https://github.com/Beingpax/VoiceInk
-  - macOS local dictation with LLM post-processing.
+- **VoiceInk blog** — https://tryvoiceink.com/blog
+- **Superwhisper blog** — https://superwhisper.com/blog
 - **WhisperWriter** — https://github.com/savbell/whisper-writer
-- **Superwhisper** — https://superwhisper.com/ (commercial; inspect UX ideas)
-- **whisper-typing** — https://github.com/shirayu/whisper-typing
 - **Buzz** — https://github.com/chidiwilliams/buzz
-- **Talonic / MacWhisper** — commercial macOS options worth looking at for UX.
 
-## 7. OS integration pitfalls (what makes it feel “robust”)
+## 10. Codebases & reference repos
 
-- **Global shortcut key-up**: Electron's `globalShortcut` has no key-up event. Current approach focuses a hidden window and uses `before-input-event` to catch release. Alternatives: native hooks (uIOhook-napi, node-global-key-listener, CGEventTap on macOS), or double-press toggle mode.
-- **Microphone permissions** on macOS (Info.plist / `systemPreferences.askForMediaAccess`).
-- **Accessibility / synthetic paste** if you want to insert text directly into the focused app instead of the clipboard: macOS Accessibility API (CGEventPost / AppleScript), Windows SendInput, Linux ydotool/xdotool.
-- **Clipboard handling**: paste-on-release, restore previous clipboard, or keep transcript.
-- **Model lifecycle**: keep whisper warm (server mode or persistent process) vs spawn per utterance; cold-start is often the biggest latency source after the model itself.
-- **Concurrency**: cancel in-flight transcription when a new hold starts; queue or drop; handle app sleep/quit cleanly.
-
-## 8. Benchmarks & datasets
-
-- **LibriSpeech** — https://www.openslr.org/12
-- **Common Voice** — https://commonvoice.mozilla.org/
-- **Earnings-21** / **GigaSpeech** for domain-shift testing.
-- **whisper.cpp bench** — `whisper-bench` binary and `scripts/bench.py`
-- **Artificial Analysis speech leaderboard** — https://artificialanalysis.ai/speech-to-text (commercial model comparisons)
+- **whisper.cpp** — https://github.com/ggml-org/whisper.cpp
+  - Engine used here. Read `examples/stream` and `examples/server` next.
+- **whisper.cpp streaming example** — https://github.com/ggml-org/whisper.cpp/blob/master/examples/stream/README.md
+- **OpenAI Whisper** — https://github.com/openai/whisper
+- **faster-whisper** — https://github.com/SYSTRAN/faster-whisper
+- **WhisperX** — https://github.com/m-bain/whisperX
+- **whisper_streaming** — https://github.com/ufal/whisper_streaming
+- **SimulStreaming** — https://github.com/ufal/SimulStreaming
+- **Silero VAD** — https://github.com/snakers4/silero-vad
+- **Moonshine** — https://github.com/moonshine-ai/moonshine
+- **distil-whisper** — https://github.com/huggingface/distil-whisper
+- **Ollama** — https://github.com/ollama/ollama
+- **llama.cpp** — https://github.com/ggml-org/llama.cpp
+- **ydotool (Linux synthetic input)** — https://github.com/ReimuNotMoe/ydotool
