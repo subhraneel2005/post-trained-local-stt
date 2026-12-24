@@ -41,7 +41,7 @@ declare global {
         setIslandSize: (width: number, height: number) => void
       }
       dictation: {
-        sendAudio: (wav: ArrayBuffer) => void
+        sendAudio: (wav: ArrayBuffer, paste?: boolean) => void
         onStatus: (callback: (status: {
           state: "transcribing" | "polishing" | "done" | "error"
           text?: string

@@ -1,0 +1,7 @@
+{
+  "name": "post-trained-local-stt",
+  "private": true,
+  "scripts": {
+    "dev": "sh electron/scripts/dev.sh"
+  }
+}

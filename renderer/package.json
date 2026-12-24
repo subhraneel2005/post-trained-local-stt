@@ -1,5 +1,5 @@
 {
-  "name": "alt-d-dictation-renderer",
+  "name": "post-trained-local-stt-renderer",
   "version": "0.1.0",
   "private": true,
   "scripts": {

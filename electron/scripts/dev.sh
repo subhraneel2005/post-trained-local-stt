@@ -2,7 +2,7 @@
 set -e
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
-RENDERER_DIR="$ROOT/renderer"
+RENDERER_DIR="$ROOT/ui"
 ELECTRON_DIR="$ROOT/electron"
 
 RENDERER_PID=""
@@ -13,14 +13,14 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-echo "[dev] starting renderer dev server..."
+echo "[dev] starting ui dev server..."
 (
   cd "$RENDERER_DIR"
   npm run dev
 ) &
 RENDERER_PID=$!
 
-echo "[dev] waiting for renderer on http://localhost:3000 ..."
+echo "[dev] waiting for ui on http://localhost:3000 ..."
 READY=0
 for _ in $(seq 1 90); do
   if curl -sf -o /dev/null http://localhost:3000; then
@@ -30,11 +30,11 @@ for _ in $(seq 1 90); do
   sleep 1
 done
 if [ "$READY" -ne 1 ]; then
-  echo "[dev] renderer did not become ready on http://localhost:3000" >&2
+  echo "[dev] ui did not become ready on http://localhost:3000" >&2
   exit 1
 fi
 
-echo "[dev] renderer ready; building + launching electron..."
+echo "[dev] ui ready; building + launching electron..."
 cd "$ELECTRON_DIR"
 npm run build
 npx electron .

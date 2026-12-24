@@ -33,6 +33,12 @@ type AiCatalogResult = {
 }
 type AiModelsResult = { ok: true; models: ModelInfo[] } | { ok: false; error: string; models?: ModelInfo[] }
 
+function subscribe(channel: string, callback: () => void) {
+  const handler = () => callback()
+  ipcRenderer.on(channel, handler)
+  return () => ipcRenderer.removeListener(channel, handler)
+}
+
 const electronAPI = {
   platform: process.platform,
   window: {
@@ -45,12 +51,23 @@ const electronAPI = {
       ipcRenderer.send("window:set-island-size", width, height)
   },
   dictation: {
-    sendAudio: (wav: ArrayBuffer) => ipcRenderer.send("dictation:audio", wav),
+    sendAudio: (wav: ArrayBuffer, paste = false) => ipcRenderer.send("dictation:audio", wav, paste),
     onStatus: (callback: (status: DictationStatus) => void) => {
       const handler = (_event: unknown, status: DictationStatus) => callback(status)
       ipcRenderer.on("dictation:status", handler)
       return () => ipcRenderer.removeListener("dictation:status", handler)
     }
+  },
+  overlay: {
+    onStart: (callback: () => void) => subscribe("overlay:start", callback),
+    onStop: (callback: () => void) => subscribe("overlay:stop", callback),
+    onCancel: (callback: () => void) => subscribe("overlay:cancel", callback),
+    onMessage: (callback: (message: string) => void) => {
+      const handler = (_event: unknown, message: string) => callback(message)
+      ipcRenderer.on("overlay:message", handler)
+      return () => ipcRenderer.removeListener("overlay:message", handler)
+    },
+    error: (message: string) => ipcRenderer.send("overlay:error", message),
   },
   onGlobalShortcut: (callback: (phase: "down" | "up") => void) => {
     const onDown = () => callback("down")

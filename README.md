@@ -1,22 +1,26 @@
-# Alt+D Dictation
+# Post-Trained Local STT
 
-A minimal Electron app extracted from the `dummy` repo. Hold **Alt+D**, speak, and the audio is:
+A lightweight local speech-to-text model post-trained on a base STT model, with a low-latency post-processing and cleanup pass — wrapped in a private push-to-talk desktop app that gets **technical jargon** right.
 
-1. recorded in the renderer (MediaRecorder → 16 kHz mono WAV),
-2. transcribed **locally** with [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`base.en`),
-3. post-processed by an LLM of your choice to fix technical spelling (package names, flags, APIs, identifiers),
-4. copied to your clipboard.
+Hold **Alt / Option + D** in any app, speak, and release. Post-Trained Local STT:
 
-The LLM pass degrades gracefully: if no provider/key is configured, the network fails, or it times out, the raw whisper transcript is copied.
+1. records audio in the overlay renderer (`MediaRecorder` → 16 kHz mono WAV),
+2. shows a live audio-bars pill while recording,
+3. transcribes **locally** with [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (or our post-trained STT model — see [`GOAL.md`](./GOAL.md)),
+4. cleans up technical spelling (package names, flags, APIs, identifiers) with a low-latency LLM pass,
+5. copies the result and pastes it at the cursor in the app you were using.
+
+Everything stays on-device; the LLM pass degrades gracefully to the raw transcript if no provider/key is configured, the network fails, or it times out.
 
 ## Shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| **Alt+D** (hold) | Push-to-talk dictation. Release to transcribe and copy. |
-| **Alt+M** | Open the AI settings panel (provider, API key, model). |
+| **Alt / Option + D** (hold) | Show the audio-bars overlay and record. Release either key to transcribe, paste at cursor, and hide. |
+| **Esc** (while holding) | Cancel the recording without pasting. |
+| **Alt + M** | Open the AI settings screen (provider, API key, model). |
 
-Max recording length is 60 seconds. `Alt+D` is a global shortcut; key-up is read from the focused island window.
+Max recording length is 60 seconds. Pressing **Alt / Option + D** does not type into the focused app, and the overlay never steals focus — the transcript lands in the app that had focus.
 
 ## Getting started
 
@@ -25,58 +29,49 @@ Prerequisites: macOS/Linux/Windows, Node.js 24+, `cmake`, `git`, and a C++ toolc
 ```bash
 # 1. Dependencies
 (cd electron && npm install)
-(cd renderer && npm install)
+(cd ui && npm install)
 
 # 2. Local whisper (one-time; builds whisper.cpp + downloads ggml-base.en.bin)
 (cd electron && npm run setup:whisper)
 
-# 3. Run (next dev + tsc build + Electron)
-(cd electron && npm run dev)
+# 3. Run everything (ui dev server + Electron)
+npm run dev
 ```
 
-Then press **Alt+M** and set a provider, API key, and model. Keys are encrypted with `safeStorage` and stored in a local SQLite database.
+On macOS, grant **Accessibility** permission when prompted so the global key hook and cursor paste work. If microphone or Accessibility access is denied, the overlay shows a clear message.
 
 ## How it works
 
 ```
-renderer (island)
-  use-dictation.ts ── getUserMedia + MediaRecorder
-        │ blobToMono16kWav (lib/wav.ts)
+overlay (ui/app/overlay)
+  hold Alt/Option + D ── uiohook-napi (keydown/keyup, repeat-safe, Esc cancels)
+        │ getUserMedia + MediaRecorder + AnalyserNode (bars)
         ▼
-  ipc: dictation:audio  (ArrayBuffer)
+  ipc: dictation:audio  (WAV + paste flag)
         ▼
 electron/main.ts
-  transcribe.ts ── spawn whisper-cli -m ggml-base.en.bin -f audio.wav -otxt
+  transcribe.ts ── whisper-cli -m ggml-base.en.bin -f audio.wav -otxt
         ▼ raw text
   ai/polish.ts ── AI SDK generateText(resolveModel())
         ▼ corrected text
-  clipboard.writeText(polished)
+  clipboard.writeText(polished) ── paste at cursor (Cmd/Ctrl+V)
         ▼
   ipc: dictation:status { state: transcribing | polishing | done | error }
 ```
 
 Key files:
 
-- `electron/main.ts` — island window, global shortcuts, IPC wiring.
+- `ui/` — desktop UI (Speak, History, Stats, Settings), the overlay pill (`ui/app/overlay`), theme tokens (`ui/app/globals.css`).
+- `electron/main.ts` — windows (desktop app + non-focusable overlay), global hotkey hook, IPC wiring, paste flow.
 - `electron/transcribe.ts` — whisper.cpp subprocess and readiness check.
 - `electron/ai/polish.ts` — LLM post-processing prompt and timeout/fallback.
 - `electron/ai/provider.ts` — builds an AI SDK model from stored provider/key/model.
+- `electron/paste.ts` — OS-level paste at cursor + Accessibility permission checks.
 - `electron/ai/config.ts`, `electron/db/*` — encrypted key storage + settings via libsql/Drizzle.
 - `electron/preload.ts` — the `window.electronAPI` bridge.
-- `renderer/hooks/use-dictation.ts` — recording state machine, push-to-talk wiring.
-- `renderer/lib/wav.ts` — PCM16 mono 16 kHz WAV encoding.
-- `renderer/app/page.tsx` — the dynamic island UI.
-- `renderer/components/settings-panel.tsx` — provider/key/model settings.
+- `renderer/` — legacy island renderer kept for reference.
 
-## Deliberately not included
+## Project goal & resources
 
-This repo only contains the dictation feature. Chat, screenshots/circle-capture, browser automation, terminal, skills, sessions, and attachments from `dummy` were removed.
-
-Small extraction adaptations:
-
-- The settings panel is opened with **Alt+M** (there was no chat window to reach settings from; provider errors already referenced Alt+M).
-- The post-transcription state shows “Copied to clipboard” instead of the chat-only “Send to chat” button.
-
-## Resources
-
-See [RESOURCES.md](./RESOURCES.md) for a curated path into local dictation (ASR models, VAD, streaming, native acceleration, and local LLM post-processing).
+- [`GOAL.md`](./GOAL.md) — main project goal: lightweight local STT post-trained on a base model, low-latency cleanup, benchmarks, weights, and a technical case study.
+- [`RESOURCES.md`](./RESOURCES.md) — the 5 references needed to build it.

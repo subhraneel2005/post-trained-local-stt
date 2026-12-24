@@ -34,7 +34,7 @@ function createProviderModel(provider: ProviderId, apiKey: string, modelId: stri
     case "xai":
       return createXai({ apiKey })(modelId)
     case "openrouter":
-      return createOpenRouter({ apiKey, compatibility: "strict", appName: "alt-d-dictation" }).chat(modelId)
+      return createOpenRouter({ apiKey, compatibility: "strict", appName: "Post-Trained Local STT" }).chat(modelId)
   }
 }
 

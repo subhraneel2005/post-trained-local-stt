@@ -1,5 +1,5 @@
 {
-  "name": "alt-d-dictation-electron",
+  "name": "post-trained-local-stt-electron",
   "version": "1.0.0",
   "description": "Hold Alt+D to dictate locally with whisper.cpp and LLM post-processing",
   "main": "dist/main.js",
@@ -29,6 +29,7 @@
     "@libsql/client": "^0.18.0",
     "@openrouter/ai-sdk-provider": "^3.1.0",
     "ai": "^7.0.114",
-    "drizzle-orm": "^1.0.0-rc.4"
+    "drizzle-orm": "^1.0.0-rc.4",
+    "uiohook-napi": "^1.5.5"
   }
 }
